@@ -133,11 +133,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   // Live Rest Timer
   useEffect(() => {
-    if (!restRunning || restRemaining === null) return;
-    if (restRemaining <= 0) {
-      setRestRunning(false);
-      return;
-    }
+    if (!restRunning) return;
     const timer = window.setInterval(() => {
       setRestRemaining((prev) => {
         if (prev === null || prev <= 1) {
@@ -148,11 +144,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [restRunning, restRemaining]);
+  }, [restRunning]);
 
   const startRestTimer = (seconds: number) => {
     setRestRemaining(seconds);
     setRestRunning(true);
+  };
+
+  const handleToggleSetDone = (ex: Exercise, idx: number, forceComplete?: boolean) => {
+    const currentRows = getExerciseSets(ex);
+    const currentRow = currentRows[idx];
+    const nextDone = forceComplete !== undefined ? forceComplete : !currentRow?.completed;
+    updateSetField(ex, idx, { completed: nextDone });
+    if (nextDone) {
+      startRestTimer(isShortVersion ? ex.shortRestSeconds : ex.restSeconds);
+    }
   };
 
   const handleResumeSkipped = () => {
@@ -503,49 +509,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </p>
               </div>
 
-              {/* Live Rest Countdown Banner */}
-              {restRemaining !== null && (
-                <div className="p-4 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-slate-300">{t.today.restTimerTitle}</p>
-                    <p className="text-2xl font-mono tabular-nums font-bold mt-0.5">
-                      {restRemaining === 0 ? t.today.restComplete : `${restRemaining}s`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRestRunning((r) => !r)}
-                      className="min-h-[40px] px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5"
-                    >
-                      {restRunning ? (
-                        <PauseCircle className="w-4 h-4" />
-                      ) : (
-                        <Play className="w-4 h-4" />
-                      )}
-                      <span>{restRunning ? t.today.pauseDemo : t.today.playDemo}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRestRemaining((prev) => (prev ?? 0) + 15)}
-                      className="min-h-[40px] px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-mono tabular-nums font-semibold"
-                    >
-                      {t.today.add15s}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRestRunning(false);
-                        setRestRemaining(null);
-                      }}
-                      className="min-h-[40px] px-3 rounded-lg bg-white text-slate-900 text-xs font-semibold hover:bg-slate-100"
-                    >
-                      {t.today.skipRest}
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {/* Previous Session Metrics */}
               <div className="pt-4 border-t border-slate-200">
                 <p className="text-xs font-semibold text-slate-500 mb-2">
@@ -577,11 +540,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <div className="pt-4 border-t border-slate-200">
                 <div className="grid grid-cols-12 gap-2 text-xs font-semibold text-slate-500 pb-2 px-1">
                   <div className="col-span-2">{t.today.setCol}</div>
-                  <div className="col-span-4">
+                  <div className="col-span-3 sm:col-span-4">
                     {t.today.weightCol} ({profile.weightUnit})
                   </div>
-                  <div className="col-span-4">{t.today.repsCol}</div>
-                  <div className="col-span-2 text-right">{t.today.doneCol}</div>
+                  <div className="col-span-3 sm:col-span-3">{t.today.repsCol}</div>
+                  <div className="col-span-4 sm:col-span-3 text-right">{t.today.doneCol}</div>
                 </div>
 
                 <div className="space-y-2">
@@ -598,7 +561,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         #{row.setNumber}
                       </div>
 
-                      <div className="col-span-4">
+                      <div className="col-span-3 sm:col-span-4">
                         <input
                           type="number"
                           step="0.5"
@@ -609,12 +572,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               weight: Math.max(0, Number(e.target.value)),
                             })
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleToggleSetDone(activeExercise, idx, true);
+                            }
+                          }}
                           aria-label={`${t.today.weightCol} ${row.setNumber}`}
                           className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white font-mono tabular-nums text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
                       </div>
 
-                      <div className="col-span-4">
+                      <div className="col-span-3 sm:col-span-3">
                         <input
                           type="number"
                           min="0"
@@ -624,37 +593,101 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               reps: Math.max(0, Number(e.target.value)),
                             })
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleToggleSetDone(activeExercise, idx, true);
+                            }
+                          }}
                           aria-label={`${t.today.repsCol} ${row.setNumber}`}
                           className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white font-mono tabular-nums text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
                       </div>
 
-                      <div className="col-span-2 flex justify-end">
+                      <div className="col-span-4 sm:col-span-3 flex justify-end">
                         <button
                           type="button"
-                          onClick={() => {
-                            const nextDone = !row.completed;
-                            updateSetField(activeExercise, idx, {
-                              completed: nextDone,
-                            });
-                            if (nextDone) {
-                              startRestTimer(activeRestTarget);
-                            }
-                          }}
+                          onClick={() => handleToggleSetDone(activeExercise, idx)}
                           aria-label={`${t.today.doneCol} ${row.setNumber}`}
-                          className={`min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center transition-colors ${
+                          className={`min-h-[44px] px-3 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                             row.completed
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : 'bg-slate-900 text-white hover:bg-slate-800'
                           }`}
                         >
-                          <Check className="w-4 h-4" />
+                          <Check className="w-4 h-4 shrink-0" />
+                          <span>{t.today.doneCol}</span>
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
+
+              {/* Live Rest Countdown Banner directly below active sets */}
+              {restRemaining !== null && (
+                <div className="p-4 rounded-xl bg-slate-900 text-white space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-slate-300">{t.today.restTimerTitle}</p>
+                      <p className="text-2xl font-mono tabular-nums font-bold mt-0.5">
+                        {restRemaining === 0 ? t.today.restComplete : `${restRemaining}s`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (restRemaining === 0) {
+                            startRestTimer(activeRestTarget);
+                          } else {
+                            setRestRunning((r) => !r);
+                          }
+                        }}
+                        className="min-h-[40px] px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        {restRunning ? (
+                          <PauseCircle className="w-4 h-4" />
+                        ) : (
+                          <Play className="w-4 h-4" />
+                        )}
+                        <span>{restRunning ? t.today.pauseDemo : t.today.playDemo}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestRemaining((prev) => (prev ?? 0) + 15);
+                          setRestRunning(true);
+                        }}
+                        className="min-h-[40px] px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-mono tabular-nums font-semibold"
+                      >
+                        {t.today.add15s}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestRunning(false);
+                          setRestRemaining(null);
+                        }}
+                        className="min-h-[40px] px-3 rounded-lg bg-white text-slate-900 text-xs font-semibold hover:bg-slate-100"
+                      >
+                        {t.today.skipRest}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-500 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(0, (restRemaining / Math.max(1, activeRestTarget)) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
