@@ -20,6 +20,7 @@ import {
 } from '../types';
 import { getT } from '../i18n';
 import { VideoDemoPlayer } from './VideoDemoPlayer';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TodayViewProps {
   profile: TraineeProfile;
@@ -240,7 +241,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PWAInstallButton language={lang} />
+
           <div className="flex items-center p-1 bg-slate-100 rounded-xl">
             <button
               type="button"

@@ -36,6 +36,7 @@ import { TestimoniesView } from './components/TestimoniesView';
 import { MembershipView } from './components/MembershipView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CoachPanel } from './components/CoachPanel';
+import { OfflineIndicator } from './components/PWAInstallButton';
 
 function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [state, setState] = useState<T>(() => {
@@ -303,6 +304,7 @@ export function App() {
           onClose={() => setShowOnboarding(false)}
         />
       )}
+      <OfflineIndicator language={lang} />
     </div>
   );
 }
