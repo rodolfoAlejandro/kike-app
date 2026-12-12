@@ -361,9 +361,46 @@ export const INITIAL_PROFILE: TraineeProfile = {
   equipment: ['barbell', 'dumbbells', 'machines'],
   weightUnit: 'kg',
   activeProgramId: 'prog-gym-hypertrophy',
+  assignedDayId: 'day-1-full',
+  coachNote: 'Focus on a 3-second controlled descent on back squats this week.',
   onboardingCompleted: true,
   avatarUrl: AFTER_SAMPLE_URL,
 };
+
+export const INITIAL_TRAINEES: TraineeProfile[] = [
+  INITIAL_PROFILE,
+  {
+    id: 'trainee-2',
+    name: 'Carlos Rivera',
+    email: 'carlos.rivera@example.com',
+    language: 'es',
+    yearsExperience: 0.5,
+    experienceLevel: 'beginner',
+    location: 'home',
+    equipment: ['dumbbells', 'bodyweight'],
+    weightUnit: 'kg',
+    activeProgramId: 'prog-home-dumbbells',
+    assignedDayId: 'day-home-1',
+    coachNote: 'Prioriza técnica limpia antes de subir peso en casa.',
+    onboardingCompleted: true,
+    avatarUrl: BEFORE_SAMPLE_URL,
+  },
+  {
+    id: 'trainee-3',
+    name: 'Elena Vargas',
+    email: 'elena.vargas@example.com',
+    language: 'en',
+    yearsExperience: 2.5,
+    experienceLevel: 'intermediate',
+    location: 'outdoors',
+    equipment: ['bodyweight', 'bands', 'kettlebells'],
+    weightUnit: 'lbs',
+    activeProgramId: 'prog-outdoor-athletic',
+    assignedDayId: 'day-out-1',
+    onboardingCompleted: true,
+    avatarUrl: AFTER_SAMPLE_URL,
+  },
+];
 
 export const INITIAL_LOGS: WorkoutSessionLog[] = [
   {

@@ -54,7 +54,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     programs.find((p) => p.id === profile.activeProgramId) ?? programs[0];
 
   const [selectedDayId, setSelectedDayId] = useState<string>(
-    activeProgram?.days[0]?.id ?? ''
+    profile.assignedDayId ?? activeProgram?.days[0]?.id ?? ''
   );
   const [isShortVersion, setIsShortVersion] = useState(false);
   const [activeExerciseIndex, setActiveExerciseIndex] = useState(0);
@@ -64,11 +64,20 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activeProgram && !activeProgram.days.some((d) => d.id === selectedDayId)) {
+    if (!activeProgram) return;
+    if (
+      profile.assignedDayId &&
+      activeProgram.days.some((d) => d.id === profile.assignedDayId)
+    ) {
+      setSelectedDayId(profile.assignedDayId);
+      setActiveExerciseIndex(0);
+      return;
+    }
+    if (!activeProgram.days.some((d) => d.id === selectedDayId)) {
       setSelectedDayId(activeProgram.days[0]?.id ?? '');
       setActiveExerciseIndex(0);
     }
-  }, [activeProgram, selectedDayId]);
+  }, [activeProgram, profile.assignedDayId]);
 
   const currentDay =
     activeProgram?.days.find((d) => d.id === selectedDayId) ?? activeProgram?.days[0];
@@ -290,6 +299,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium flex items-center gap-2.5">
           <Check className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>{feedbackBanner}</span>
+        </div>
+      )}
+
+      {profile.coachNote && (
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-blue-700">
+              {t.today.coachNoteLabel}
+            </p>
+            <p className="text-sm text-slate-700 mt-0.5">{profile.coachNote}</p>
+          </div>
         </div>
       )}
 

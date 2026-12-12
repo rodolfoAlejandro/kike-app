@@ -25,6 +25,8 @@ export interface TraineeProfile {
   equipment: EquipmentId[];
   weightUnit: WeightUnit;
   activeProgramId: string;
+  assignedDayId?: string;
+  coachNote?: string;
   onboardingCompleted: boolean;
   avatarUrl: string;
 }

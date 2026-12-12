@@ -26,6 +26,7 @@ import {
   INITIAL_PROGRAMS,
   INITIAL_SKIPPED,
   INITIAL_TESTIMONIES,
+  INITIAL_TRAINEES,
   INITIAL_VIDEOS,
 } from './data/seedData';
 import { getT } from './i18n';
@@ -67,9 +68,13 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TraineeTab>('today');
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  const [profile, setProfile] = usePersistentState<TraineeProfile>(
-    'kikefit_profile_v1',
-    INITIAL_PROFILE
+  const [trainees, setTrainees] = usePersistentState<TraineeProfile[]>(
+    'kikefit_trainees_v1',
+    INITIAL_TRAINEES
+  );
+  const [activeTraineeId, setActiveTraineeId] = usePersistentState<string>(
+    'kikefit_active_trainee_v1',
+    INITIAL_PROFILE.id
   );
   const [programs, setPrograms] = usePersistentState<Program[]>(
     'kikefit_programs_v1',
@@ -100,14 +105,43 @@ export function App() {
     INITIAL_MEMBERSHIP
   );
 
+  const profile =
+    trainees.find((item) => item.id === activeTraineeId) ?? trainees[0] ?? INITIAL_PROFILE;
+
+  const updateActiveProfile = (updated: TraineeProfile) => {
+    setTrainees((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+  };
+
+  const handleAssignRoutine = (
+    traineeId: string,
+    programId: string,
+    dayId?: string,
+    coachNote?: string
+  ) => {
+    setTrainees((prev) =>
+      prev.map((item) =>
+        item.id === traineeId
+          ? {
+              ...item,
+              activeProgramId: programId,
+              assignedDayId: dayId,
+              coachNote: coachNote?.trim() || undefined,
+            }
+          : item
+      )
+    );
+  };
+
   const lang = profile.language;
   const t = getT(lang);
 
   const toggleLanguage = () => {
-    setProfile((prev) => ({
-      ...prev,
-      language: prev.language === 'en' ? 'es' : 'en',
-    }));
+    updateActiveProfile({
+      ...profile,
+      language: profile.language === 'en' ? 'es' : 'en',
+    });
   };
 
   const navItems: { id: TraineeTab; label: string; icon: React.ReactNode }[] = [
@@ -182,7 +216,15 @@ export function App() {
             language={lang}
             videos={videos}
             programs={programs}
+            trainees={trainees}
+            activeTraineeId={profile.id}
             testimonies={testimonies}
+            onAssignRoutine={handleAssignRoutine}
+            onPreviewTrainee={(traineeId) => {
+              setActiveTraineeId(traineeId);
+              setMode('trainee');
+              setActiveTab('today');
+            }}
             onAddVideo={(v) => setVideos((prev) => [v, ...prev])}
             onUpdateProgram={(updated) =>
               setPrograms((prev) =>
@@ -298,7 +340,7 @@ export function App() {
           profile={profile}
           programs={programs}
           onSave={(updated) => {
-            setProfile(updated);
+            updateActiveProfile(updated);
             setShowOnboarding(false);
           }}
           onClose={() => setShowOnboarding(false)}

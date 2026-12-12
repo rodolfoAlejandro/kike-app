@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Download, Film, Plus, Upload } from 'lucide-react';
+import { Check, Download, Film, Plus, Upload, UserCheck } from 'lucide-react';
 import {
   EquipmentId,
   ExperienceLevel,
   Language,
   Program,
   Testimony,
+  TraineeProfile,
   TrainingLocation,
   VideoAsset,
 } from '../types';
@@ -16,14 +17,23 @@ interface CoachPanelProps {
   language: Language;
   videos: VideoAsset[];
   programs: Program[];
+  trainees: TraineeProfile[];
+  activeTraineeId: string;
   testimonies: Testimony[];
+  onAssignRoutine: (
+    traineeId: string,
+    programId: string,
+    dayId?: string,
+    coachNote?: string
+  ) => void;
+  onPreviewTrainee: (traineeId: string) => void;
   onAddVideo: (video: VideoAsset) => void;
   onUpdateProgram: (program: Program) => void;
   onAddProgram: (program: Program) => void;
   onToggleLanguage: () => void;
 }
 
-type CoachSubTab = 'videos' | 'editor' | 'publish' | 'testimonies';
+type CoachSubTab = 'assign' | 'videos' | 'editor' | 'publish' | 'testimonies';
 
 const ALL_EQUIPMENT: EquipmentId[] = [
   'bodyweight',
@@ -38,19 +48,64 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
   language,
   videos,
   programs,
+  trainees,
+  activeTraineeId,
   testimonies,
+  onAssignRoutine,
+  onPreviewTrainee,
   onAddVideo,
   onUpdateProgram,
   onAddProgram,
   onToggleLanguage,
 }) => {
   const t = getT(language);
-  const [subTab, setSubTab] = useState<CoachSubTab>('videos');
+  const [subTab, setSubTab] = useState<CoachSubTab>('assign');
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3500);
+  };
+
+  // --- Assign Routine to Trainee State ---
+  const [selectedTraineeId, setSelectedTraineeId] = useState<string>(
+    activeTraineeId || trainees[0]?.id || ''
+  );
+  const selectedTrainee =
+    trainees.find((tr) => tr.id === selectedTraineeId) ?? trainees[0];
+
+  const [assignProgramId, setAssignProgramId] = useState<string>(
+    selectedTrainee?.activeProgramId ?? programs[0]?.id ?? ''
+  );
+  const assignProgram =
+    programs.find((p) => p.id === assignProgramId) ?? programs[0];
+  const [assignDayId, setAssignDayId] = useState<string>(
+    selectedTrainee?.assignedDayId ?? assignProgram?.days[0]?.id ?? ''
+  );
+  const [assignCoachNote, setAssignCoachNote] = useState<string>(
+    selectedTrainee?.coachNote ?? ''
+  );
+
+  const selectTraineeForAssignment = (tr: TraineeProfile) => {
+    setSelectedTraineeId(tr.id);
+    const prog = programs.find((p) => p.id === tr.activeProgramId) ?? programs[0];
+    setAssignProgramId(prog?.id ?? '');
+    const validDay =
+      prog?.days.find((d) => d.id === tr.assignedDayId)?.id ??
+      prog?.days[0]?.id ??
+      '';
+    setAssignDayId(validDay);
+    setAssignCoachNote(tr.coachNote ?? '');
+  };
+
+  const handleAssignSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTrainee || !assignProgram) return;
+    const validDayId =
+      assignProgram.days.find((d) => d.id === assignDayId)?.id ??
+      assignProgram.days[0]?.id;
+    onAssignRoutine(selectedTrainee.id, assignProgram.id, validDayId, assignCoachNote);
+    showToast(t.coach.assignedToast);
   };
 
   // --- Video Upload State ---
@@ -343,6 +398,7 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
       <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100 rounded-2xl">
         {(
           [
+            { id: 'assign', label: t.coach.tabs.assign },
             { id: 'videos', label: t.coach.tabs.videos },
             { id: 'editor', label: t.coach.tabs.editor },
             { id: 'publish', label: t.coach.tabs.publish },
@@ -363,6 +419,183 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
           </button>
         ))}
       </div>
+
+      {/* TAB 0: Assign Routine to Trainee */}
+      {subTab === 'assign' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Trainee Roster */}
+          <div className="lg:col-span-5 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <h2 className="text-base font-bold text-slate-900">
+                {t.coach.selectTrainee}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">{t.coach.assignSubtitle}</p>
+            </div>
+
+            {trainees.map((tr) => {
+              const isSelected = tr.id === selectedTrainee?.id;
+              const currentProg = programs.find((p) => p.id === tr.activeProgramId);
+              const currentDay = currentProg?.days.find(
+                (d) => d.id === tr.assignedDayId
+              );
+              const isActivePreview = tr.id === activeTraineeId;
+
+              return (
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() => selectTraineeForAssignment(tr)}
+                  className={`w-full text-left p-4 rounded-2xl border transition-colors space-y-2 ${
+                    isSelected
+                      ? 'border-blue-600 bg-white ring-1 ring-blue-600'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={tr.avatarUrl}
+                        alt={tr.name}
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {tr.name}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {tr.experienceLevel} · {tr.location} ·{' '}
+                          {tr.equipment
+                            .map((eq) => t.profile.equipmentNames[eq])
+                            .join(', ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isActivePreview && (
+                      <span className="text-[11px] font-semibold text-blue-700 whitespace-nowrap shrink-0">
+                        {t.coach.activeBadge}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 text-xs text-slate-600">
+                    <span className="font-semibold text-slate-700">
+                      {t.coach.currentAssignment}:{' '}
+                    </span>
+                    <span>{currentProg?.title[language] ?? '—'}</span>
+                    {currentDay ? ` · ${currentDay.title[language]}` : ''}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right: Assignment Form */}
+          {selectedTrainee && (
+            <form
+              onSubmit={handleAssignSubmit}
+              className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {t.coach.assignTitle}: {selectedTrainee.name}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {selectedTrainee.email} · {selectedTrainee.yearsExperience}{' '}
+                    {t.profile.yearsUnit} · {selectedTrainee.weightUnit.toUpperCase()}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onPreviewTrainee(selectedTrainee.id)}
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <UserCheck className="w-4 h-4 text-blue-600" />
+                  <span>{t.coach.previewTraineeBtn}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.coach.assignProgramLabel}
+                  </label>
+                  <select
+                    value={assignProgram?.id ?? ''}
+                    onChange={(e) => {
+                      const nextProg = programs.find((p) => p.id === e.target.value);
+                      setAssignProgramId(e.target.value);
+                      setAssignDayId(nextProg?.days[0]?.id ?? '');
+                    }}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    {programs
+                      .filter((p) => p.published)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title[language]}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.coach.assignDayLabel}
+                  </label>
+                  <select
+                    value={assignDayId}
+                    onChange={(e) => setAssignDayId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    {assignProgram?.days.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.title[language]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {assignProgram && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <p className="text-xs font-semibold text-slate-700">
+                    {assignProgram.title[language]} · {assignProgram.weeks}w ·{' '}
+                    {assignProgram.daysPerWeek}d/wk
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {assignProgram.description[language]}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.coach.coachNoteInputLabel}
+                </label>
+                <textarea
+                  rows={3}
+                  value={assignCoachNote}
+                  onChange={(e) => setAssignCoachNote(e.target.value)}
+                  placeholder={t.coach.coachNotePlaceholder}
+                  className="w-full p-3 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 flex items-center justify-center gap-2 transition-colors"
+              >
+                <Check className="w-4 h-4" />
+                <span>{t.coach.assignBtn}</span>
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: Reusable Video Library */}
       {subTab === 'videos' && (
