@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Pause, Play, RotateCcw, Video } from 'lucide-react';
+import { ExternalLink, Pause, Play, RotateCcw, Video } from 'lucide-react';
 import { Language, VideoAsset } from '../types';
 import { getT } from '../i18n';
+import { isSafeEmbedUrl, isSafeMediaUrl } from '../utils/videoEmbed';
 
 interface VideoDemoPlayerProps {
   video: VideoAsset | undefined;
@@ -52,7 +53,42 @@ export const VideoDemoPlayer: React.FC<VideoDemoPlayerProps> = ({ video, languag
       ? 'Fase 3 · Empuje Potente'
       : 'Phase 3 · Concentric Drive';
 
-  if (video.videoUrl) {
+  if (isSafeEmbedUrl(video.embedUrl)) {
+    const safeExternalHref = isSafeMediaUrl(video.sourceUrl) ? video.sourceUrl : undefined;
+    return (
+      <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-950">
+        <div className="aspect-video w-full bg-slate-950">
+          <iframe
+            src={video.embedUrl}
+            title={video.title[language]}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="w-full h-full border-0"
+          />
+        </div>
+        <div className="px-4 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900 truncate">{video.title[language]}</p>
+            <p className="text-xs text-slate-500 truncate">{video.movementCue[language]}</p>
+          </div>
+          {safeExternalHref && (
+            <a
+              href={safeExternalHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0"
+            >
+              <span>{t.coach.openExternal}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (isSafeMediaUrl(video.videoUrl)) {
     return (
       <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-950">
         <video

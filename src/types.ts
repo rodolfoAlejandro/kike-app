@@ -38,6 +38,9 @@ export interface VideoAsset {
   durationSec: number;
   thumbnailUrl: string;
   videoUrl?: string; // Object URL or hosted video for coach-uploaded MP4/WebM
+  embedUrl?: string; // Safe YouTube / Vimeo embed URL
+  sourceUrl?: string; // Original external video link
+  sourceType?: 'upload' | 'youtube' | 'vimeo' | 'direct';
   muscleGroup: { en: string; es: string };
   uploadedAt: string;
 }
@@ -152,4 +155,5 @@ export interface MembershipState {
 }
 
 export type TraineeTab = 'today' | 'followup' | 'photos' | 'testimonies' | 'membership';
+export type UserRole = 'trainee' | 'coach';
 export type AppMode = 'trainee' | 'coach';

@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  LogOut,
   PauseCircle,
   Play,
   RotateCcw,
@@ -33,6 +34,7 @@ interface TodayViewProps {
   onDismissSkipped: () => void;
   onOpenProfileModal: () => void;
   onToggleLanguage: () => void;
+  onLogout: () => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -46,6 +48,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onDismissSkipped,
   onOpenProfileModal,
   onToggleLanguage,
+  onLogout,
 }) => {
   const lang = profile.language;
   const t = getT(lang);
@@ -291,6 +294,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
           >
             <SlidersHorizontal className="w-4 h-4 text-slate-600" />
             <span>{t.profile.editProfile}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          >
+            <LogOut className="w-4 h-4 text-slate-500" />
+            <span>{t.auth.logoutBtn}</span>
           </button>
         </div>
       </div>

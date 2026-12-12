@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Download, Film, Plus, Upload, UserCheck } from 'lucide-react';
+import { Check, Download, ExternalLink, Film, Link2, Play, Plus, Upload, UserCheck, X } from 'lucide-react';
 import {
   EquipmentId,
   ExperienceLevel,
@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { getT } from '../i18n';
 import { COACH_AVATAR_URL, SQUAT_DEMO_URL } from '../data/seedData';
+import { isSafeEmbedUrl, isSafeMediaUrl, parseExternalVideoUrl } from '../utils/videoEmbed';
 
 interface CoachPanelProps {
   language: Language;
@@ -108,19 +109,31 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
     showToast(t.coach.assignedToast);
   };
 
-  // --- Video Upload State ---
+  // --- Video Upload & External Link State ---
+  const [videoSourceMode, setVideoSourceMode] = useState<'upload' | 'link'>('upload');
   const [vidTitleEn, setVidTitleEn] = useState('');
   const [vidTitleEs, setVidTitleEs] = useState('');
   const [muscleEn, setMuscleEn] = useState('');
   const [muscleEs, setMuscleEs] = useState('');
   const [cueEn, setCueEn] = useState('');
   const [cueEs, setCueEs] = useState('');
+  const [externalVideoUrl, setExternalVideoUrl] = useState('');
+  const [videoFormError, setVideoFormError] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | undefined>(undefined);
   const [uploadedThumbUrl, setUploadedThumbUrl] = useState<string>(SQUAT_DEMO_URL);
+  const [previewingVideoId, setPreviewingVideoId] = useState<string | null>(null);
+
+  const parsedExternalVideo = useMemo(
+    () => parseExternalVideoUrl(externalVideoUrl),
+    [externalVideoUrl]
+  );
 
   const handleVideoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadedFileName(file.name);
+    setVideoFormError(null);
     if (file.type.startsWith('video/')) {
       const objUrl = URL.createObjectURL(file);
       setUploadedVideoUrl(objUrl);
@@ -138,31 +151,65 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
 
   const handleCreateVideo = (e: React.FormEvent) => {
     e.preventDefault();
+    setVideoFormError(null);
     if (!vidTitleEn.trim() || !vidTitleEs.trim()) return;
-    const newVid: VideoAsset = {
-      id: `vid-${Date.now()}`,
-      title: { en: vidTitleEn.trim(), es: vidTitleEs.trim() },
-      muscleGroup: {
-        en: muscleEn.trim() || 'Full Body',
-        es: muscleEs.trim() || 'Cuerpo Completo',
-      },
-      movementCue: {
-        en: cueEn.trim() || 'Controlled tempo · full range of motion',
-        es: cueEs.trim() || 'Ritmo controlado · rango completo',
-      },
-      durationSec: 38,
-      thumbnailUrl: uploadedThumbUrl,
-      videoUrl: uploadedVideoUrl,
-      uploadedAt: new Date().toISOString().slice(0, 10),
-    };
-    onAddVideo(newVid);
+
+    if (videoSourceMode === 'link') {
+      if (!parsedExternalVideo) {
+        setVideoFormError(t.coach.videoUrlInvalid);
+        return;
+      }
+      const newVid: VideoAsset = {
+        id: `vid-${Date.now()}`,
+        title: { en: vidTitleEn.trim(), es: vidTitleEs.trim() },
+        muscleGroup: {
+          en: muscleEn.trim() || 'Full Body',
+          es: muscleEs.trim() || 'Cuerpo Completo',
+        },
+        movementCue: {
+          en: cueEn.trim() || 'Controlled tempo · full range of motion',
+          es: cueEs.trim() || 'Ritmo controlado · rango completo',
+        },
+        durationSec: 45,
+        thumbnailUrl: parsedExternalVideo.thumbnailUrl || uploadedThumbUrl,
+        videoUrl: parsedExternalVideo.directUrl,
+        embedUrl: parsedExternalVideo.embedUrl,
+        sourceUrl: parsedExternalVideo.watchUrl,
+        sourceType: parsedExternalVideo.kind,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      onAddVideo(newVid);
+    } else {
+      const newVid: VideoAsset = {
+        id: `vid-${Date.now()}`,
+        title: { en: vidTitleEn.trim(), es: vidTitleEs.trim() },
+        muscleGroup: {
+          en: muscleEn.trim() || 'Full Body',
+          es: muscleEs.trim() || 'Cuerpo Completo',
+        },
+        movementCue: {
+          en: cueEn.trim() || 'Controlled tempo · full range of motion',
+          es: cueEs.trim() || 'Ritmo controlado · rango completo',
+        },
+        durationSec: 38,
+        thumbnailUrl: uploadedThumbUrl,
+        videoUrl: uploadedVideoUrl,
+        sourceType: 'upload',
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      onAddVideo(newVid);
+    }
+
     setVidTitleEn('');
     setVidTitleEs('');
     setMuscleEn('');
     setMuscleEs('');
     setCueEn('');
     setCueEs('');
+    setExternalVideoUrl('');
+    setUploadedFileName(null);
     setUploadedVideoUrl(undefined);
+    setUploadedThumbUrl(SQUAT_DEMO_URL);
     showToast(t.coach.savedToast);
   };
 
@@ -608,6 +655,40 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
               {t.coach.uploadVideoTitle}
             </h2>
 
+            {/* Source selector: Upload File vs YouTube / Video Link */}
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setVideoSourceMode('upload');
+                  setVideoFormError(null);
+                }}
+                className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  videoSourceMode === 'upload'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{t.coach.videoSourceUpload}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVideoSourceMode('link');
+                  setVideoFormError(null);
+                }}
+                className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  videoSourceMode === 'link'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>{t.coach.videoSourceLink}</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -687,16 +768,66 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
               </div>
             </div>
 
-            <label className="flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer text-sm font-semibold text-slate-700">
-              <Upload className="w-4 h-4" />
-              <span>{t.coach.uploadFile}</span>
-              <input
-                type="file"
-                accept="video/*,image/*"
-                onChange={handleVideoFile}
-                className="hidden"
-              />
-            </label>
+            {videoSourceMode === 'link' ? (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {t.coach.videoUrlLabel}
+                </label>
+                <input
+                  type="url"
+                  required
+                  value={externalVideoUrl}
+                  onChange={(e) => {
+                    setExternalVideoUrl(e.target.value);
+                    setVideoFormError(null);
+                  }}
+                  placeholder={t.coach.videoUrlPlaceholder}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm"
+                />
+                {parsedExternalVideo && (
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                    {parsedExternalVideo.thumbnailUrl && (
+                      <img
+                        src={parsedExternalVideo.thumbnailUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-16 h-10 rounded-lg object-cover shrink-0 bg-slate-900"
+                      />
+                    )}
+                    <div className="text-xs text-emerald-900 min-w-0">
+                      <p className="font-semibold">
+                        {t.coach.videoUrlValid} {parsedExternalVideo.providerLabel}
+                      </p>
+                      <p className="truncate text-emerald-700">{parsedExternalVideo.watchUrl}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer text-sm font-semibold text-slate-700">
+                  <Upload className="w-4 h-4" />
+                  <span>{t.coach.uploadFile}</span>
+                  <input
+                    type="file"
+                    accept="video/*,image/*"
+                    onChange={handleVideoFile}
+                    className="hidden"
+                  />
+                </label>
+                {uploadedFileName && (
+                  <p className="text-xs text-slate-600 truncate">
+                    <span className="font-semibold">{t.coach.fileAttached}</span> {uploadedFileName}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {videoFormError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                {videoFormError}
+              </div>
+            )}
 
             <button
               type="submit"
@@ -710,23 +841,87 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
             {videos.map((vid) => {
               const usedIn = usageByVideoId[vid.id] ?? [];
+              const hasEmbed = isSafeEmbedUrl(vid.embedUrl);
+              const hasDirectVideo = isSafeMediaUrl(vid.videoUrl);
+              const isPreviewing = previewingVideoId === vid.id;
+              const safeExternalHref = isSafeMediaUrl(vid.sourceUrl) ? vid.sourceUrl : undefined;
+              const sourceLabel =
+                vid.sourceType === 'youtube'
+                  ? 'YouTube'
+                  : vid.sourceType === 'vimeo'
+                  ? 'Vimeo'
+                  : vid.sourceType === 'direct'
+                  ? 'Video URL'
+                  : null;
+
               return (
                 <div
                   key={vid.id}
                   className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col"
                 >
                   <div className="aspect-video bg-slate-900 relative">
-                    <img
-                      src={vid.thumbnailUrl}
-                      alt={vid.title[language]}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+                    {isPreviewing && hasEmbed ? (
+                      <iframe
+                        src={vid.embedUrl}
+                        title={vid.title[language]}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        className="w-full h-full border-0"
+                      />
+                    ) : isPreviewing && hasDirectVideo ? (
+                      <video
+                        src={vid.videoUrl}
+                        poster={vid.thumbnailUrl}
+                        controls
+                        autoPlay
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <>
+                        <img
+                          src={vid.thumbnailUrl}
+                          alt={vid.title[language]}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== SQUAT_DEMO_URL) {
+                              e.currentTarget.src = SQUAT_DEMO_URL;
+                            }
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                        {(hasEmbed || hasDirectVideo) && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewingVideoId(vid.id)}
+                            aria-label={t.coach.previewVideo}
+                            className="absolute inset-0 bg-slate-950/30 hover:bg-slate-950/45 flex items-center justify-center transition-colors"
+                          >
+                            <span className="min-h-[44px] px-4 rounded-xl bg-slate-900/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                              <Play className="w-3.5 h-3.5" />
+                              <span>{t.coach.previewVideo}</span>
+                            </span>
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {isPreviewing && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewingVideoId(null)}
+                        aria-label={t.coach.closePreview}
+                        className="absolute top-2 right-2 min-h-[32px] min-w-[32px] rounded-lg bg-slate-950/80 text-white flex items-center justify-center hover:bg-slate-950"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                     <div>
                       <p className="text-xs text-slate-500">
-                        {vid.muscleGroup[language]} ·{' '}
+                        {vid.muscleGroup[language]}
+                        {sourceLabel ? ` · ${sourceLabel}` : ''} ·{' '}
                         <span className="font-mono tabular-nums">{vid.durationSec}s</span>
                       </p>
                       <p className="text-base font-bold text-slate-900 mt-0.5">
@@ -736,11 +931,24 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
                         {vid.movementCue[language]}
                       </p>
                     </div>
-                    <div className="pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5">
-                      <Film className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span className="truncate">
-                        {t.coach.usedInRoutines}: {usedIn.length}
-                      </span>
+                    <div className="pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Film className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="truncate">
+                          {t.coach.usedInRoutines}: {usedIn.length}
+                        </span>
+                      </div>
+                      {safeExternalHref && (
+                        <a
+                          href={safeExternalHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-semibold shrink-0"
+                        >
+                          <span>{t.coach.openExternal}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -19,6 +19,7 @@ import {
   WorkoutSessionLog,
 } from './types';
 import {
+  BEFORE_SAMPLE_URL,
   INITIAL_LOGS,
   INITIAL_MEMBERSHIP,
   INITIAL_PHOTOS,
@@ -30,6 +31,7 @@ import {
   INITIAL_VIDEOS,
 } from './data/seedData';
 import { getT } from './i18n';
+import { Language } from './types';
 import { TodayView } from './components/TodayView';
 import { FollowUpView } from './components/FollowUpView';
 import { PhotosView } from './components/PhotosView';
@@ -38,6 +40,8 @@ import { MembershipView } from './components/MembershipView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CoachPanel } from './components/CoachPanel';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { AuthGate } from './components/AuthGate';
+import { AuthUserRecord, logoutPocketBase, restoreSession } from './lib/pocketbase';
 
 function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [state, setState] = useState<T>(() => {
@@ -105,6 +109,31 @@ export function App() {
     INITIAL_MEMBERSHIP
   );
 
+  const [authUser, setAuthUser] = useState<AuthUserRecord | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [guestLanguage, setGuestLanguage] = usePersistentState<Language>(
+    'kikefit_guest_lang_v1',
+    'en'
+  );
+
+  useEffect(() => {
+    let active = true;
+    restoreSession().then((restored) => {
+      if (!active) return;
+      if (restored) {
+        setAuthUser(restored);
+        setMode(restored.role === 'coach' ? 'coach' : 'trainee');
+      }
+      setAuthChecking(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isCoach = authUser?.role === 'coach';
+  const effectiveMode: AppMode = isCoach ? mode : 'trainee';
+
   const profile =
     trainees.find((item) => item.id === activeTraineeId) ?? trainees[0] ?? INITIAL_PROFILE;
 
@@ -134,10 +163,64 @@ export function App() {
     );
   };
 
-  const lang = profile.language;
+  const handleAuthenticated = (user: AuthUserRecord, isNewAccount: boolean) => {
+    setAuthUser(user);
+    if (user.role === 'coach') {
+      setMode('coach');
+      setShowOnboarding(false);
+      return;
+    }
+    setMode('trainee');
+    const existing = trainees.find(
+      (item) =>
+        item.id === user.id ||
+        (user.email && item.email.toLowerCase() === user.email.toLowerCase())
+    );
+    if (existing) {
+      setActiveTraineeId(existing.id);
+      if (!existing.onboardingCompleted) {
+        setShowOnboarding(true);
+      }
+    } else {
+      const newProfile: TraineeProfile = {
+        id: user.id,
+        name: user.name || user.username,
+        email: user.email,
+        language: guestLanguage,
+        yearsExperience: 0.5,
+        experienceLevel: 'beginner',
+        location: 'home',
+        equipment: ['bodyweight'],
+        weightUnit: 'kg',
+        activeProgramId: programs[0]?.id ?? 'prog-gym-hypertrophy',
+        assignedDayId: programs[0]?.days[0]?.id,
+        onboardingCompleted: false,
+        avatarUrl: BEFORE_SAMPLE_URL,
+      };
+      setTrainees((prev) => [newProfile, ...prev]);
+      setActiveTraineeId(newProfile.id);
+      if (isNewAccount) {
+        setShowOnboarding(true);
+      }
+    }
+    setActiveTab('today');
+  };
+
+  const handleLogout = async () => {
+    await logoutPocketBase();
+    setAuthUser(null);
+    setMode('trainee');
+    setShowOnboarding(false);
+  };
+
+  const lang = authUser && !isCoach ? profile.language : guestLanguage;
   const t = getT(lang);
 
   const toggleLanguage = () => {
+    if (!authUser || isCoach) {
+      setGuestLanguage((prev) => (prev === 'en' ? 'es' : 'en'));
+      return;
+    }
     updateActiveProfile({
       ...profile,
       language: profile.language === 'en' ? 'es' : 'en',
@@ -161,16 +244,19 @@ export function App() {
           <button
             type="button"
             onClick={() => {
-              setMode('trainee');
-              setActiveTab('today');
+              if (isCoach) {
+                setMode('coach');
+              } else {
+                setActiveTab('today');
+              }
             }}
             className="text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {t.brand}
           </button>
 
-          {/* Zone 2: Clean single-line navigation links */}
-          {mode === 'trainee' ? (
+          {/* Zone 2: Clean single-line navigation links (shown when trainee view is active for an authenticated user) */}
+          {authUser && effectiveMode === 'trainee' ? (
             <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
               {navItems.map((item) => {
                 const active = activeTab === item.id;
@@ -196,22 +282,42 @@ export function App() {
             </div>
           )}
 
-          {/* Zone 3: 1 primary action */}
+          {/* Zone 3: 1 primary action (Coach return button ONLY when coach is previewing a trainee; Log Out when signed in) */}
           <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setMode((m) => (m === 'trainee' ? 'coach' : 'trainee'))}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-            >
-              {mode === 'trainee' ? t.roleSwitch.toCoach : t.roleSwitch.toTrainee}
-            </button>
+            {isCoach && effectiveMode === 'trainee' ? (
+              <button
+                type="button"
+                onClick={() => setMode('coach')}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                {t.roleSwitch.toCoach}
+              </button>
+            ) : authUser ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                {t.auth.logoutBtn}
+              </button>
+            ) : null}
           </div>
         </div>
       </header>
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-12">
-        {mode === 'coach' ? (
+        {authChecking ? (
+          <div className="py-16 text-center text-sm font-medium text-slate-500">
+            {t.auth.loadingBtn}
+          </div>
+        ) : !authUser ? (
+          <AuthGate
+            language={lang}
+            onToggleLanguage={toggleLanguage}
+            onAuthenticated={handleAuthenticated}
+          />
+        ) : isCoach && effectiveMode === 'coach' ? (
           <CoachPanel
             language={lang}
             videos={videos}
@@ -248,6 +354,7 @@ export function App() {
                 onDismissSkipped={() => setSkippedSession(null)}
                 onOpenProfileModal={() => setShowOnboarding(true)}
                 onToggleLanguage={toggleLanguage}
+                onLogout={handleLogout}
               />
             )}
 
@@ -309,7 +416,7 @@ export function App() {
       </main>
 
       {/* Mobile Bottom Tab Bar (Thumb Zone) */}
-      {mode === 'trainee' && (
+      {authUser && effectiveMode === 'trainee' && (
         <nav
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 items-center"

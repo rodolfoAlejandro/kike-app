@@ -1,10 +1,34 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function disableHmrWebSocketPlugin(): Plugin {
+  return {
+    name: 'disable-hmr-websocket-client',
+    apply: 'serve',
+    transform(code, id) {
+      const normalizedId = id.replace(/\\/g, '/');
+      if (!normalizedId.endsWith('/vite/dist/client/client.mjs')) {
+        return null;
+      }
+      const patched = code
+        .replace(
+          /const createWebSocketModuleRunnerTransport\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?\r?\n\};/,
+          `const createWebSocketModuleRunnerTransport = () => ({\n  async connect() {},\n  disconnect() {},\n  send() {}\n});`
+        )
+        .replace(
+          'console.debug("[vite] connecting...");',
+          'console.debug("[vite] HMR WebSocket disabled.");'
+        );
+      return { code: patched, map: null };
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    disableHmrWebSocketPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -45,6 +69,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -86,5 +111,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     allowedHosts: true,
+    hmr: false,
+    ws: false,
   },
 });
